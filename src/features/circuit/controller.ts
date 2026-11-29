@@ -287,15 +287,16 @@ export function simRound() {
     render();
   });
 }
+type FinishScope = "stage" | "allRegions" | "season";
 let pendingFinish: {
   snapshot: D.CircuitSeason;
   token: number;
-  scope: "stage" | "season";
+  scope: FinishScope;
   region: D.CircuitRegion;
   tier: typeof model.tier;
 } | null = null;
 
-function requestFinish(scope: "stage" | "season") {
+function requestFinish(scope: FinishScope) {
   const snapshot = selected()?.snapshot;
   const modal = $("finishSeasonDialog");
   if (!snapshot || locked() || model.stage !== snapshot.stage || modal.open)
@@ -304,12 +305,25 @@ function requestFinish(scope: "stage" | "season") {
   pendingFinish = { snapshot, token, scope, region, tier };
   const regional = [0, 2, 4, 5, 7].includes(snapshot.stage);
   const ranked = [0, 2, 4].includes(snapshot.stage);
-  const label = regional
-    ? D.regionNames[region] +
-      (ranked ? (tier === "upper" ? " · Hạng 1" : " · Hạng 2") : "")
-    : D.calendar[snapshot.stage][0];
+  if (scope === "allRegions" && (!regional || D.stageDone(snapshot))) {
+    pendingFinish = null;
+    return;
+  }
+  const label =
+    scope === "allRegions"
+      ? ranked
+        ? "cả 4 khu vực, Hạng 1 và Hạng 2"
+        : "cả 4 khu vực"
+      : regional
+        ? D.regionNames[region] +
+          (ranked ? (tier === "upper" ? " · Hạng 1" : " · Hạng 2") : "")
+        : D.calendar[snapshot.stage][0];
   $("finishSeasonTitle").textContent =
-    scope === "season" ? "Mô phỏng hết mùa?" : "Mô phỏng hết chặng?";
+    scope === "season"
+      ? "Mô phỏng hết mùa?"
+      : scope === "allRegions"
+        ? "Mô phỏng toàn chặng?"
+        : "Mô phỏng hết chặng?";
   $("finishSeasonDescription").textContent =
     scope === "season"
       ? "VolleyWorld sẽ mô phỏng toàn bộ các trận còn lại và hoàn tất mùa giải này."
@@ -318,6 +332,9 @@ function requestFinish(scope: "stage" | "season") {
 }
 export function finishStage() {
   requestFinish("stage");
+}
+function finishAllRegions() {
+  requestFinish("allRegions");
 }
 export function finish() {
   requestFinish("season");
@@ -345,6 +362,9 @@ function confirmFinish() {
           [0, 2, 4].includes(s.stage) ? pending.tier === "upper" : undefined,
         ),
       );
+      syncRound();
+    } else if (pending.scope === "allRegions") {
+      mutate(D.finishStage);
       syncRound();
     } else {
       mutate(D.finishSeason);
@@ -679,6 +699,7 @@ export const actions: Record<string, (e: HTMLElement) => unknown> = {
     ),
   "Circuit.simRound": simRound,
   "Circuit.finishStage": finishStage,
+  "Circuit.finishAllRegions": finishAllRegions,
   "Circuit.finish": finish,
   "Circuit.confirmFinish": confirmFinish,
   "Circuit.next": next,
