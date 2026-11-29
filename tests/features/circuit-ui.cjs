@@ -138,7 +138,34 @@ const assert = require("node:assert/strict"),
       before,
       "Render is read only",
     );
-    if ([0, 2, 4].includes(stage)) {
+    if (stage === 0) {
+      click('[data-action="Circuit.section"][data-arg="matches"]');
+      w.confirm = () => false;
+      finishStage();
+      assert(d.querySelector('[data-action="Circuit.finishStage"]').disabled);
+      const local = c.selected().snapshot.regions.CEV.phases[0].upper;
+      const localResults = JSON.stringify(local);
+      assert(D.leagueDone(local));
+      assert(!D.leagueDone(c.selected().snapshot.regions.CEV.phases[0].lower));
+      const played = c.selected().played;
+      click('[data-action="Circuit.finishAllRegions"]');
+      assert(d.getElementById("finishSeasonDialog").open);
+      assert.match(
+        d.getElementById("finishSeasonDescription").textContent,
+        /4 khu vực, Hạng 1 và Hạng 2/,
+      );
+      click('#finishSeasonDialog [data-action="closeDialog"]');
+      assert.equal(c.selected().played, played);
+      click('[data-action="Circuit.finishAllRegions"]');
+      click('[data-action="Circuit.confirmFinish"]');
+      assert.equal(
+        JSON.stringify(c.selected().snapshot.regions.CEV.phases[0].upper),
+        localResults,
+      );
+      assert.equal(c.selected().snapshot.stage, stage);
+      assert(!d.querySelector('[data-action="Circuit.finishAllRegions"]'));
+      assert(d.querySelector('[data-action="Circuit.next"]'));
+    } else if ([2, 4].includes(stage)) {
       click('[data-action="Circuit.section"][data-arg="matches"]');
       for (const r of D.regions) {
         click(`[data-action="Circuit.region"][data-arg="${r}"]`);
@@ -150,18 +177,6 @@ const assert = require("node:assert/strict"),
             assert.equal(d.querySelectorAll(".tour-group-table").length, 1);
             click('[data-action="Circuit.group"][data-arg="all"]');
           }
-          if (stage === 0 && r === "CEV" && t === "upper") {
-            w.confirm = () => false;
-            const prior = c.selected().played;
-            click('[data-action="Circuit.finishStage"]');
-            assert(
-              d
-                .getElementById("finishSeasonDescription")
-                .textContent.includes("Châu Âu · Hạng 1"),
-            );
-            click('#finishSeasonDialog [data-action="closeDialog"]');
-            assert.equal(c.selected().played, prior);
-          }
           finishStage();
           assert(
             D.leagueDone(
@@ -172,10 +187,9 @@ const assert = require("node:assert/strict"),
       }
     } else if ([5, 7].includes(stage)) {
       click('[data-action="Circuit.section"][data-arg="matches"]');
-      for (const r of D.regions) {
-        click(`[data-action="Circuit.region"][data-arg="${r}"]`);
-        finishStage();
-      }
+      click('[data-action="Circuit.finishAllRegions"]');
+      click('[data-action="Circuit.confirmFinish"]');
+      assert.equal(c.selected().snapshot.stage, stage);
     } else finishStage();
     assert(
       D.stageDone(c.selected().snapshot),
