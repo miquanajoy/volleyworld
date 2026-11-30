@@ -63,7 +63,6 @@ export function enter() {
   model.selected = null;
   model.setup = null;
   model.section = "journey";
-  model.reset = false;
   render();
 }
 export async function open(id: string) {
@@ -545,11 +544,65 @@ export function renderCircuit() {
     `circuit:${model.scope}:${model.selected}:${model.region}:${model.tier}:${model.stage}`,
     () => {
       $("content").innerHTML =
-        `${model.error ? `<p class="notice">${esc(model.error)} <button data-action="Circuit.sync">Thử lại</button></p>` : ""}${selected()?.phase === "conflict" ? '<div class="notice">Có tiến trình khác trên thiết bị khác. <button data-action="Circuit.remote">Dùng bản online</button><button data-action="Circuit.local">Giữ bản thiết bị</button></div>' : ""}${model.reset ? '<section class="panel notice"><h3>Bắt đầu lại chuỗi mùa?</h3><p>Toàn bộ mùa giải và thành tích trong tài khoản hiện tại sẽ bị xóa.</p><button data-action="Circuit.confirmReset">Xóa & bắt đầu lại</button><button data-action="Circuit.cancelReset">Hủy</button></section>' : ""}${model.section === "achievements" ? achievementsHtml(model.records) : draft() ? view.setupHtml() : selected()?.snapshot ? view.seasonHtml(selected()!.snapshot!, locked()) : selected() ? '<section class="panel">Đang tải mùa giải…</section>' : view.libraryHtml(model.records)}`;
+        `${model.error ? `<p class="notice">${esc(model.error)} <button data-action="Circuit.sync">Thử lại</button></p>` : ""}${selected()?.phase === "conflict" ? '<div class="notice">Có tiến trình khác trên thiết bị khác. <button data-action="Circuit.remote">Dùng bản online</button><button data-action="Circuit.local">Giữ bản thiết bị</button></div>' : ""}${model.section === "achievements" ? achievementsHtml(model.records) : draft() ? view.setupHtml() : selected()?.snapshot ? view.seasonHtml(selected()!.snapshot!, locked()) : selected() ? '<section class="panel">Đang tải mùa giải…</section>' : view.libraryHtml(model.records)}`;
     },
   );
 }
+let resetRequest: { scope: string; token: number } | null = null;
+let resetBusy = false;
+
+function requestReset() {
+  const modal = $("resetSeasonDialog");
+  if (modal.open || resetBusy || accountState.resetPending) return;
+  const { scope, token } = model;
+  resetRequest = { scope, token };
+  $("resetSeasonDescription").textContent =
+    scope === prefix + "-guest"
+      ? "Toàn bộ mùa giải và thành tích chơi khách trên trình duyệt này sẽ bị xóa vĩnh viễn."
+      : "Toàn bộ mùa giải và thành tích của tài khoản hiện tại sẽ bị xóa vĩnh viễn.";
+  modal.showModal();
+}
+
+async function confirmReset() {
+  const modal = $("resetSeasonDialog");
+  if (!modal.open || resetBusy) return;
+  const request = resetRequest;
+  resetRequest = null;
+  if (
+    !request ||
+    request.scope !== model.scope ||
+    request.token !== model.token ||
+    accountState.resetPending
+  ) {
+    modal.close();
+    return;
+  }
+  resetBusy = true;
+  const button = $("confirmSeasonReset");
+  const cancel = $("cancelSeasonReset");
+  button.disabled = cancel.disabled = true;
+  button.textContent = "Đang xóa…";
+  try {
+    if (await cloud.resetAll()) {
+      localStorage.removeItem(request.scope + "-backup");
+      model.selected = null;
+      model.section = "journey";
+      model.setup = null;
+      render();
+      toast("Đã xóa chuỗi mùa. Bạn có thể bắt đầu mùa mới.");
+    }
+  } finally {
+    resetBusy = false;
+    button.disabled = cancel.disabled = false;
+    button.textContent = "Xóa và bắt đầu lại";
+    modal.close();
+  }
+}
+
 export function initializeCircuit() {
+  $("resetSeasonDialog").addEventListener("cancel", (event) => {
+    if (resetBusy) event.preventDefault();
+  });
   document
     .querySelectorAll<HTMLElement>("footer [data-action]")
     .forEach((el) => {
@@ -733,22 +786,7 @@ export const actions: Record<string, (e: HTMLElement) => unknown> = {
   "Circuit.sync": () => cloud.reload(),
   "Circuit.remote": () => cloud.resolve(true),
   "Circuit.local": () => cloud.resolve(false),
-  "Circuit.requestReset": () =>
-    update(() => {
-      model.reset = true;
-    }),
-  "Circuit.cancelReset": () =>
-    update(() => {
-      model.reset = false;
-    }),
-  "Circuit.confirmReset": async () => {
-    if (await cloud.resetAll()) {
-      model.reset = false;
-      model.selected = null;
-      model.section = "journey";
-      model.setup = null;
-      render();
-    }
-  },
+  "Circuit.requestReset": requestReset,
+  "Circuit.confirmReset": confirmReset,
 };
 export const storagePrefix = prefix;

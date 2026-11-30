@@ -28,7 +28,6 @@ export const model = {
   achievement: "all",
   achievementRegion: "all",
   achievementTeam: null as string | null,
-  reset: false,
 };
 export const clone = <T>(s: T): T => JSON.parse(JSON.stringify(s));
 export const selected = () =>
