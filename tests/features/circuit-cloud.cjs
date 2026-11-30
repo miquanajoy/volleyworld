@@ -153,7 +153,39 @@ function meta(r) {
   await c.open(id);
   assert.equal(c.selected().season_id, id);
   const beforeB = copy([...remote.get("B").values()]);
-  assert(await c.cloud.resetAll());
+  const doc = a.w.document;
+  a.w.confirm = () => false;
+  const dialog = doc.getElementById("resetSeasonDialog");
+  const openReset = () => {
+    doc.querySelector('[data-action="Circuit.requestReset"]').click();
+    assert(dialog.open);
+  };
+  openReset();
+  doc.getElementById("cancelSeasonReset").click();
+  assert(!dialog.open);
+  assert.equal(remote.get("A").size, 1);
+
+  // A dialog opened under one account must never delete a different account.
+  openReset();
+  await c.cloud.switchAccount(service("B"), "B");
+  await c.actions["Circuit.confirmReset"]();
+  assert(!dialog.open);
+  assert.equal(remote.get("B").size, 1);
+  await c.cloud.switchAccount(service("A"), "A");
+  await c.open(id);
+
+  openReset();
+  offline = true;
+  await c.actions["Circuit.confirmReset"]();
+  assert(!dialog.open);
+  assert.equal(c.model.records.length, 1);
+  assert.match(doc.getElementById("toast").textContent, /Chưa xóa được/);
+  offline = false;
+  openReset();
+  await c.actions["Circuit.confirmReset"]();
+  assert(!dialog.open);
+  assert(!remote.has("A"));
+  assert.equal(a.w.localStorage.getItem(c.model.scope + "-backup"), null);
   assert.equal(c.model.records.length, 0);
   assert.deepEqual(copy([...remote.get("B").values()]), beforeB);
   await c.cloud.switchAccount(service("B"), "B");

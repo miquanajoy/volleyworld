@@ -6,6 +6,9 @@ interface AppElements {
   teamLeagueDialog: HTMLDialogElement;
   playoffMatchDialog: HTMLDialogElement;
   finishSeasonDialog: HTMLDialogElement;
+  resetSeasonDialog: HTMLDialogElement;
+  cancelSeasonReset: HTMLButtonElement;
+  confirmSeasonReset: HTMLButtonElement;
   import: HTMLInputElement;
   search: HTMLInputElement;
   loginEmail: HTMLInputElement;
